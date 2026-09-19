@@ -34,8 +34,6 @@ that is a bigger change than it buys:
 
 | Resource | Where | Notes |
 |---|---|---|
-| R2 bucket `postos-assets` | Cloudflare dashboard → R2 | 10 GB and egress free, no expiry |
-| R2 API token | R2 → Manage API tokens | Values go to SSM via `create-secrets.sh` |
 | DNS records | Cloudflare → DNS | CNAME to the Lambda Function URL host |
 | Rate-limiting rule | Security → WAF → Rate limiting | Free plan allows one rule |
 

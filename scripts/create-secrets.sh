@@ -29,8 +29,6 @@ case "${SERVICE}" in
       JWT_SECRET
       AI_API_KEY
       CLOUDFLARE_IMAGE_API_KEY
-      R2_ACCESS_KEY
-      R2_SECRET_KEY
     )
     ;;
   post-agent)

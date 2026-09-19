@@ -59,7 +59,8 @@ export const MAX_RECEIVE_COUNT = 3;
 const COMMON_ENVIRONMENT = {
   NODE_ENV: 'production',
   QUEUE_DRIVER: 'sqs',
-  STORAGE_DRIVER: 'r2',
+  // AWS S3 through the S3-compatible provider; the bucket is created by the stack.
+  STORAGE_DRIVER: 's3',
   RATE_LIMIT_DRIVER: 'dynamodb',
 
   // Without this, rendering succeeds and every headline comes out as tofu boxes:
@@ -102,8 +103,6 @@ export const SERVICES: readonly ServiceDefinition[] = [
       '/postos/marketing-agent/JWT_SECRET',
       '/postos/marketing-agent/AI_API_KEY',
       '/postos/marketing-agent/CLOUDFLARE_IMAGE_API_KEY',
-      '/postos/marketing-agent/R2_ACCESS_KEY',
-      '/postos/marketing-agent/R2_SECRET_KEY',
     ],
     environment: {
       ...COMMON_ENVIRONMENT,

@@ -74,7 +74,13 @@ The $1 budget notification exists because of this list: the architecture is mean
 to cost zero, so *any* charge means something above got undone. Pass `alertEmail`
 or you will find out at the end of the month.
 
-One real cost remains: CDK stages deployment zips in the bootstrap S3 bucket, and
+Asset storage is the exception, and it is deliberate: generated images go to an S3
+bucket the stack creates, because R2 — free storage *and* free egress — requires a
+card on file. Storage is pennies; downloads are ~$0.09/GB and are the one line item
+that grows with traffic. Moving to R2 later changes `R2_ENDPOINT` and adds back the
+two key secrets, nothing else.
+
+One more cost remains: CDK stages deployment zips in the bootstrap S3 bucket, and
 the 5 GB S3 free tier is 12-month. A few hundred MB of assets is roughly a cent a
 month. `cdk gc` prunes old ones.
 
@@ -104,7 +110,7 @@ SSM. Rotating a secret needs no redeploy.
 
 ## Not managed here
 
-Frontend domains (each repo's wrangler config), R2 buckets, DNS, and the Cloudflare rate-limiting rule.
+Frontend domains (each repo's wrangler config), DNS, and the Cloudflare rate-limiting rule.
 See `workers/README.md`. Codifying the Cloudflare side means moving to Terraform or
 Pulumi, which have providers for both clouds — worth revisiting if the manual
 surface grows past that table.

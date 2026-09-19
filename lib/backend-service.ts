@@ -6,6 +6,7 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { SqsEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import * as logs from 'aws-cdk-lib/aws-logs';
+import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import { Construct } from 'constructs';
 import { MAX_RECEIVE_COUNT, type ServiceDefinition } from './config';
@@ -31,6 +32,7 @@ export interface BackendServiceProps {
 export class BackendService extends Construct {
   public readonly api: lambda.Function;
   public readonly worker: lambda.Function;
+  public readonly assets: s3.Bucket;
   public readonly queue: sqs.Queue;
   public readonly deadLetterQueue: sqs.Queue;
   public readonly apiUrl: lambda.FunctionUrl;
@@ -40,6 +42,22 @@ export class BackendService extends Construct {
 
     const { service, rateLimitTable } = props;
     const code = this.resolveCode(service);
+
+    /**
+     * Generated images and rendered assets.
+     *
+     * S3 rather than R2 because R2 requires a card on file. Unlike the rest of
+     * this stack it is not always-free: storage is pennies, but downloads are
+     * ~$0.09/GB, which is the one line item that grows with traffic. Objects are
+     * private and served through pre-signed URLs, so no public-read ACL and no
+     * bucket policy is needed. RETAIN: generated work outlives the stack.
+     */
+    this.assets = new s3.Bucket(this, 'Assets', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
 
     this.deadLetterQueue = new sqs.Queue(this, 'ContentGenerationDlq', {
       queueName: `${service.name}-content-generation-dlq`,
@@ -68,6 +86,14 @@ export class BackendService extends Construct {
       // the runtime sets itself, and setting it here is rejected at deploy.
       SQS_CONTENT_GENERATION_URL: this.queue.queueUrl,
       RATE_LIMIT_TABLE: rateLimitTable.tableName,
+
+      // The storage provider is S3-compatible, so AWS S3 is configured through the
+      // same R2_* names. No access keys: the functions' IAM role signs requests,
+      // which is why R2_ACCESS_KEY/R2_SECRET_KEY are not in secretParameters.
+      R2_ENDPOINT: `https://s3.${cdk.Stack.of(this).region}.amazonaws.com`,
+      R2_BUCKET: this.assets.bucketName,
+      R2_REGION: cdk.Stack.of(this).region,
+      R2_FORCE_PATH_STYLE: 'false',
 
       // The application reads these names from Parameter Store at boot. Values are
       // never passed here: a Lambda environment variable is stored in plaintext
@@ -196,6 +222,10 @@ export class BackendService extends Construct {
     // worker does not — so neither gets the other's permission.
     rateLimitTable.grantReadWriteData(this.api);
 
+    // The worker writes generated images; the API reads them to sign download URLs.
+    this.assets.grantReadWrite(this.worker);
+    this.assets.grantRead(this.api);
+
     if (service.secretParameters.length === 0) return;
 
     const stack = cdk.Stack.of(this);
@@ -235,6 +265,10 @@ export class BackendService extends Construct {
     new cdk.CfnOutput(this, 'ApiUrl', {
       value: this.apiUrl.url,
       description: `${service.name} HTTP endpoint — point the frontend at this`,
+    });
+    new cdk.CfnOutput(this, 'AssetsBucket', {
+      value: this.assets.bucketName,
+      description: `${service.name} generated-asset storage`,
     });
     new cdk.CfnOutput(this, 'QueueUrl', {
       value: this.queue.queueUrl,
