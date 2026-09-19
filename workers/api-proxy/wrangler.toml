@@ -9,4 +9,4 @@ routes = [{ pattern = "api.postos.space", custom_domain = true }]
 [vars]
 # Set to the ApiUrl output of `./scripts/deploy.sh` (https://<id>.lambda-url.ap-southeast-1.on.aws).
 # Not a secret: anyone can read a Function URL off a response anyway.
-API_ORIGIN = ""
+API_ORIGIN = "https://m7uio42k4rjbvxoslllkmgj3de0lmjpb.lambda-url.ap-southeast-1.on.aws"
