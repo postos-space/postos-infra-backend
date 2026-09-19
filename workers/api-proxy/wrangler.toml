@@ -7,6 +7,6 @@ compatibility_date = "2026-09-18"
 routes = [{ pattern = "api.postos.space", custom_domain = true }]
 
 [vars]
-# Set to the ApiUrl output of `./scripts/deploy.sh` (https://<id>.lambda-url.us-east-1.on.aws).
+# Set to the ApiUrl output of `./scripts/deploy.sh` (https://<id>.lambda-url.ap-southeast-1.on.aws).
 # Not a secret: anyone can read a Function URL off a response anyway.
 API_ORIGIN = ""

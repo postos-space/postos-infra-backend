@@ -15,7 +15,7 @@ const app = new cdk.App();
  */
 const env: cdk.Environment = {
   account: process.env.CDK_DEFAULT_ACCOUNT,
-  region: app.node.tryGetContext('region') ?? 'us-east-1',
+  region: app.node.tryGetContext('region') ?? 'ap-southeast-1',
 };
 
 const shared = new SharedStack(app, 'PostosShared', {

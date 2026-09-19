@@ -19,7 +19,7 @@ if [[ -z "${SERVICE}" ]]; then
   exit 2
 fi
 
-REGION="${AWS_REGION:-us-east-1}"
+REGION="${AWS_REGION:-ap-southeast-1}"
 
 # Keep this list in step with secretParameters in lib/config.ts.
 case "${SERVICE}" in
