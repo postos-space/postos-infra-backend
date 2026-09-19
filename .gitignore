@@ -1,0 +1,10 @@
+node_modules/
+cdk.out/
+*.js
+*.d.ts
+!jest.config.js
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store

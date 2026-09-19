@@ -1,0 +1,29 @@
+{
+  "name": "postos-infra",
+  "version": "0.1.0",
+  "description": "AWS infrastructure for the Postos backends, plus the deploy path for Cloudflare Workers",
+  "private": true,
+  "license": "UNLICENSED",
+  "bin": {
+    "infra": "bin/infra.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "synth": "cdk synth",
+    "diff": "cdk diff",
+    "deploy": "./scripts/deploy.sh",
+    "deploy:aws": "cdk deploy --all --require-approval broadening",
+    "destroy": "cdk destroy --all",
+    "lint": "eslint \"{bin,lib}/**/*.ts\" --max-warnings 0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.3",
+    "aws-cdk": "^2.1029.4",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.230.0",
+    "constructs": "^10.4.2"
+  }
+}
