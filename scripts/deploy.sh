@@ -1,77 +1,110 @@
 #!/usr/bin/env bash
 #
-# One command for the whole backend: build each service's zip, deploy the AWS
-# stacks, then deploy the Cloudflare Workers.
+# Deploys production from GitHub `main`, never from this machine's working copy.
 #
-# Order matters. CDK needs the zips to exist before synthesis, and the Workers are
-# independent of AWS so they go last — a Worker failure should not leave AWS
-# half-deployed.
+#   - postos-infra itself must be clean and exactly at origin/main.
+#   - Every backend and frontend is cloned fresh from its repo's main branch into
+#     .build/<name> and built there, so an uncommitted edit or a stray local
+#     branch in ../postos-marketing-agent cannot reach production.
 #
 # Usage:
-#   ./scripts/deploy.sh              # everything
-#   ./scripts/deploy.sh --aws-only
-#   ./scripts/deploy.sh --skip-build
+#   ./scripts/deploy.sh                        # everything
+#   ./scripts/deploy.sh marketing-agent        # one backend: build + its stack only
+#   ./scripts/deploy.sh landing dashboard      # frontends: npm ci + npm run deploy
+#   ./scripts/deploy.sh shared                 # rate-limit table + budget alert
+#   ./scripts/deploy.sh workers                # Cloudflare Workers only
+#   ./scripts/deploy.sh marketing-agent -- -c alertEmail=you@example.com
+#
+# Arguments after `--` go to `cdk deploy`. The first ever deploy must be a full
+# one: a service stack imports the rate-limit table from the shared stack.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 INFRA_DIR="$(pwd)"
 
-AWS_ONLY=false
-SKIP_BUILD=false
-for arg in "$@"; do
-  case "${arg}" in
-    --aws-only)   AWS_ONLY=true ;;
-    --skip-build) SKIP_BUILD=true ;;
-    *) echo "Unknown flag: ${arg}" >&2; exit 2 ;;
-  esac
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+TARGETS=()
+CDK_ARGS=()
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == "--" ]]; then shift; CDK_ARGS=("$@"); break; fi
+  TARGETS+=("$1"); shift
+done
+[[ ${#TARGETS[@]} -eq 0 ]] && TARGETS=(all)
+
+wants() {
+  local t
+  for t in "${TARGETS[@]}"; do [[ "$t" == "$1" || "$t" == all ]] && return 0; done
+  return 1
+}
+
+# --- postos-infra must itself be what is on GitHub -------------------------------
+git fetch --quiet origin main
+[[ -z "$(git status --porcelain)" ]] ||
+  die "postos-infra has uncommitted changes. Commit and push them, then deploy."
+[[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] ||
+  die "postos-infra is not at origin/main. Pull (or push) first."
+
+# --- Resolve targets against the registry in lib/config.ts -----------------------
+SERVICES=()   # kind<TAB>name<TAB>repo<TAB>stackId — backends first, then frontends
+while IFS= read -r line; do
+  [[ -n "${line}" ]] && SERVICES+=("${line}")
+done < <(npx ts-node --prefer-ts-exts scripts/list-services.ts)
+
+KNOWN="all shared workers"
+for entry in ${SERVICES[@]+"${SERVICES[@]}"}; do
+  IFS=$'\t' read -r _ name _ _ <<< "${entry}"
+  KNOWN+=" ${name}"
+done
+for t in "${TARGETS[@]}"; do
+  [[ " ${KNOWN} " == *" ${t} "* ]] || die "Unknown target '${t}'. Known: ${KNOWN}"
 done
 
-# Read the enabled services out of the registry rather than duplicating the list.
-# A while-read loop rather than `mapfile`, which is bash 4+ and macOS ships 3.2.
-SERVICE_PATHS=()
-while IFS= read -r line; do
-  [[ -n "${line}" ]] && SERVICE_PATHS+=("${line}")
-done < <(npx ts-node scripts/list-services.ts)
+STACKS=()
+wants shared && STACKS+=(PostosShared)
 
-if [[ ${#SERVICE_PATHS[@]} -eq 0 ]]; then
-  echo "No enabled services in lib/config.ts — nothing to deploy." >&2
-  exit 1
+# Fresh clone of main into .build/<name>, left in $dir; prints the commit so you
+# know what shipped. Sets a variable rather than echoing a path: `set -e` does not
+# reach inside $(...) on macOS's bash 3.2, so a failed clone would go unnoticed.
+clone_main() {
+  dir="${INFRA_DIR}/.build/$1"
+  echo "=== $1: cloning main from $2 ==="
+  rm -rf "${dir}"
+  git clone --quiet --depth 1 --branch main "$2" "${dir}"
+  echo "  commit $(git -C "${dir}" log -1 --format='%h %s')"
+}
+
+# --- Build each selected backend ---------------------------------------------------
+for entry in ${SERVICES[@]+"${SERVICES[@]}"}; do
+  IFS=$'\t' read -r kind name repo stack <<< "${entry}"
+  [[ "${kind}" == backend ]] && wants "${name}" || continue
+
+  docker info >/dev/null 2>&1 || die "Docker is not running; the Lambda zip is built inside it."
+  clone_main "${name}" "${repo}"
+  (cd "${dir}" && npm run build:lambda)
+  STACKS+=("${stack}")
+done
+
+# --- AWS ---------------------------------------------------------------------------
+if [[ ${#STACKS[@]} -gt 0 ]]; then
+  echo "=== Deploying AWS stacks: ${STACKS[*]} ==="
+  if wants all; then
+    npx cdk deploy --all --require-approval broadening ${CDK_ARGS[@]+"${CDK_ARGS[@]}"}
+  else
+    # --exclusively: deploy only these, not their dependencies (the shared stack).
+    npx cdk deploy "${STACKS[@]}" --exclusively --require-approval broadening \
+      ${CDK_ARGS[@]+"${CDK_ARGS[@]}"}
+  fi
 fi
 
-if [[ "${SKIP_BUILD}" == false ]]; then
-  echo "=== Building deployment packages ==="
-  for entry in "${SERVICE_PATHS[@]}"; do
-    name="${entry%%$'\t'*}"
-    rel="${entry##*$'\t'}"
-    dir="${INFRA_DIR}/${rel}"
-
-    if [[ ! -d "${dir}" ]]; then
-      echo "  ${name}: no package at ${dir}" >&2
-      echo "  Clone it, or set enabled: false in lib/config.ts." >&2
-      exit 1
-    fi
-
-    echo "  ${name}..."
-    (cd "${dir}" && npm run build:lambda)
-  done
-  echo
-fi
-
-echo "=== Deploying AWS stacks ==="
-npx cdk deploy --all --require-approval broadening
-echo
-
-if [[ "${AWS_ONLY}" == true ]]; then
-  echo "Skipping Cloudflare (--aws-only)."
-  exit 0
-fi
-
-echo "=== Deploying Cloudflare Workers ==="
-shopt -s nullglob
-workers=("${INFRA_DIR}"/workers/*/wrangler.toml)
-if [[ ${#workers[@]} -eq 0 ]]; then
-  echo "  No wrangler.toml under workers/ — see workers/README.md."
-else
+# --- Cloudflare ------------------------------------------------------------------
+if wants workers; then
+  echo "=== Deploying Cloudflare Workers ==="
+  shopt -s nullglob
+  workers=("${INFRA_DIR}"/workers/*/wrangler.toml)
+  if [[ ${#workers[@]} -eq 0 ]]; then
+    echo "  No wrangler.toml under workers/ — see workers/README.md."
+  fi
   for config in "${workers[@]}"; do
     worker_dir="$(dirname "${config}")"
     echo "  $(basename "${worker_dir}")..."
@@ -79,11 +112,14 @@ else
   done
 fi
 
-cat <<'EOF'
+# --- Frontends, after AWS so a new backend is live before the UI that calls it ------
+for entry in ${SERVICES[@]+"${SERVICES[@]}"}; do
+  IFS=$'\t' read -r kind name repo _ <<< "${entry}"
+  [[ "${kind}" == frontend ]] && wants "${name}" || continue
 
-Deployed. The API endpoint is the ApiUrl output above — set it as
-NEXT_PUBLIC_API_URL in Vercel for the dashboard.
+  clone_main "${name}" "${repo}"
+  (cd "${dir}" && npm ci && npm run deploy)
+done
 
-Not managed here (see README): R2 buckets, DNS records, and the Cloudflare
-rate-limiting rule.
-EOF
+echo
+echo "Deployed: ${TARGETS[*]}. Rollback = revert the bad commit on main, then deploy again."

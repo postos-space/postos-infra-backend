@@ -1,26 +1,32 @@
 # postos-infra
 
-Infrastructure for everything that is not a frontend. CDK owns AWS; wrangler owns
-the Cloudflare Workers; one script runs both.
+One place to deploy all of Postos. CDK owns AWS (the backends); wrangler owns
+Cloudflare (the frontends and Workers); one script runs both.
 
 ```
-~/Desktop/
-  app.postos      Next.js dashboard  ──► Vercel   (not managed here)
-  postos          "postly" landing   ──► Vercel   (not managed here)
-  postos-agent    NestJS backend     ──► this package
-  post-agent      NestJS backend     ──► this package, once cloned
-  postos-infra    you are here
+github.com/postos-space/
+  dashboard-frontend   Next.js dashboard   ──► Cloudflare Worker via OpenNext  (target: dashboard)
+  marketing-agent      NestJS backend      ──► this package (service: marketing-agent)
+  post-agent           NestJS backend      ──► this package, once it has build:lambda
+  postos-infra-backend you are here
+github.com/krishna9358/postos
+                       landing page        ──► Cloudflare static assets       (target: landing)
 ```
+
+**Production is always GitHub `main`.** `deploy.sh` refuses to run unless this repo
+is clean and at `origin/main`, and it builds each backend from a fresh clone of that
+repo's `main` in `.build/<name>` — never from a folder on your machine. To ship a
+change: merge it to `main`, then deploy. To roll back: revert on `main`, deploy again.
 
 ## What is where
 
 | File | Holds |
 |---|---|
-| `lib/config.ts` | **The service registry.** Every deployable backend, its memory, timeouts, and secret names. Read this first. |
+| `lib/config.ts` | **The registry.** Every backend (memory, timeouts, secrets) and every frontend repo. Read this first. |
 | `lib/backend-service.ts` | The per-service construct: API Lambda + Function URL, worker Lambda, SQS + DLQ, IAM. |
 | `lib/shared-stack.ts` | Shared rate-limit table and the cost guardrail. |
 | `bin/infra.ts` | Wires the registry into stacks. |
-| `scripts/deploy.sh` | Build zips → `cdk deploy` → `wrangler deploy`. |
+| `scripts/deploy.sh` | Clone `main` → build zip → `cdk deploy` → `wrangler deploy`, for all or named targets. |
 | `scripts/create-secrets.sh` | Writes SSM SecureString parameters (run once per service). |
 | `workers/` | Cloudflare Workers, plus what Cloudflare things are *not* automated. |
 
@@ -31,19 +37,21 @@ Adding a backend is one entry in `lib/config.ts`. There is no second stack to wr
 ```bash
 npm install
 npx cdk bootstrap                            # once per account/region
-./scripts/create-secrets.sh postos-agent     # prompts for each secret
-./scripts/deploy.sh -c alertEmail=you@example.com
+./scripts/create-secrets.sh marketing-agent  # prompts for each secret
+./scripts/deploy.sh -- -c alertEmail=you@example.com   # first deploy must be full
 ```
 
 Day to day:
 
 ```bash
 npm run diff                  # what would change
-./scripts/deploy.sh           # build, deploy AWS, deploy Workers
-./scripts/deploy.sh --skip-build --aws-only
+./scripts/deploy.sh                    # everything
+./scripts/deploy.sh marketing-agent    # one backend: build + its stack only
+./scripts/deploy.sh landing dashboard  # frontends: npm ci + the repo's npm run deploy
+./scripts/deploy.sh shared workers     # rate-limit table/budget, Cloudflare Workers
 ```
 
-Then set the `ApiUrl` output as `NEXT_PUBLIC_API_URL` in Vercel. The dashboard is
+Then set the `ApiUrl` output as `NEXT_PUBLIC_API_URL` for the dashboard. The dashboard is
 currently on `src/lib/mock`, so that wiring is still to do on its side.
 
 ## Why it costs nothing, and how to break that
@@ -89,14 +97,14 @@ SSM. Rotating a secret needs no redeploy.
   built without fonts.
 - **`sharp` throws on first render** → the zip's architecture does not match
   `lambda.Architecture.ARM_64`. Rebuild with `ARCH=arm64`.
-- **Synth says no deployment package** → `cd ../postos-agent && npm run build:lambda`.
+- **Synth says no deployment package** → `./scripts/deploy.sh <service>` builds it into `.build/`.
   It is reported as an error on that stack only, so other stacks still synth.
 - **`cdk deploy` wants to replace the queue** → visibility timeout is derived from
   the worker timeout; changing one changes the other.
 
 ## Not managed here
 
-Vercel (both frontends), R2 buckets, DNS, and the Cloudflare rate-limiting rule.
+Frontend domains (each repo's wrangler config), R2 buckets, DNS, and the Cloudflare rate-limiting rule.
 See `workers/README.md`. Codifying the Cloudflare side means moving to Terraform or
 Pulumi, which have providers for both clouds — worth revisiting if the manual
 surface grows past that table.

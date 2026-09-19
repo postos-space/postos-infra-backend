@@ -8,14 +8,14 @@
 # describe the function.
 #
 # Usage:
-#   ./scripts/create-secrets.sh postos-agent
+#   ./scripts/create-secrets.sh marketing-agent
 #
 # Prompts for each value; input is not echoed.
 set -euo pipefail
 
 SERVICE="${1:-}"
 if [[ -z "${SERVICE}" ]]; then
-  echo "Usage: $0 <service-name>   e.g. $0 postos-agent" >&2
+  echo "Usage: $0 <service-name>   e.g. $0 marketing-agent" >&2
   exit 2
 fi
 
@@ -23,7 +23,7 @@ REGION="${AWS_REGION:-us-east-1}"
 
 # Keep this list in step with secretParameters in lib/config.ts.
 case "${SERVICE}" in
-  postos-agent)
+  marketing-agent)
     KEYS=(
       DATABASE_URL
       JWT_SECRET

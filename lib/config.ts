@@ -10,14 +10,15 @@ export interface ServiceDefinition {
   readonly name: string;
 
   /**
-   * Path to the backend package, relative to this infra package. The build zip is
-   * expected at `<packagePath>/dist-lambda/postos-lambda.zip`.
+   * Git repository to deploy from. `scripts/deploy.sh` clones its `main` branch
+   * fresh into `.build/<name>` and builds there, so uncommitted or unpushed work
+   * on this machine can never reach production.
    */
-  readonly packagePath: string;
+  readonly repo: string;
 
   /**
    * Set false to keep an entry documented without deploying it. A disabled
-   * service is not synthesized, so its package need not exist on this machine.
+   * service is not synthesized, so it need not have been built.
    */
   readonly enabled: boolean;
 
@@ -74,8 +75,8 @@ const COMMON_ENVIRONMENT = {
 
 export const SERVICES: readonly ServiceDefinition[] = [
   {
-    name: 'postos-agent',
-    packagePath: '../postos-agent',
+    name: 'marketing-agent',
+    repo: 'https://github.com/postos-space/marketing-agent.git',
     enabled: true,
     api: {
       memoryMb: 1024,
@@ -89,15 +90,20 @@ export const SERVICES: readonly ServiceDefinition[] = [
       memoryMb: 2048,
       timeoutSeconds: 900,
       batchSize: 1,
-      maxConcurrency: 2,
+      // 5 generations at once: 50 users clicking together clear in ~20 min instead
+      // of ~50. The ceiling is the account, not this number — new AWS accounts
+      // allow 10 concurrent Lambdas in total, and the API needs the other 5.
+      // Raise the account quota to 1000 (free) before going higher. Postgres
+      // connections are this x DATABASE_POOL_MAX, so use Neon's pooled URL.
+      maxConcurrency: 5,
     },
     secretParameters: [
-      '/postos/postos-agent/DATABASE_URL',
-      '/postos/postos-agent/JWT_SECRET',
-      '/postos/postos-agent/AI_API_KEY',
-      '/postos/postos-agent/CLOUDFLARE_IMAGE_API_KEY',
-      '/postos/postos-agent/R2_ACCESS_KEY',
-      '/postos/postos-agent/R2_SECRET_KEY',
+      '/postos/marketing-agent/DATABASE_URL',
+      '/postos/marketing-agent/JWT_SECRET',
+      '/postos/marketing-agent/AI_API_KEY',
+      '/postos/marketing-agent/CLOUDFLARE_IMAGE_API_KEY',
+      '/postos/marketing-agent/R2_ACCESS_KEY',
+      '/postos/marketing-agent/R2_SECRET_KEY',
     ],
     environment: {
       ...COMMON_ENVIRONMENT,
@@ -107,10 +113,10 @@ export const SERVICES: readonly ServiceDefinition[] = [
   },
 
   {
-    // Not on this machine yet. Clone it to ../post-agent, point packagePath at
-    // it, flip enabled, and `npm run deploy` picks it up — nothing else changes.
+    // Not deployable yet: a pnpm monorepo whose NestJS app is apps/api, and it has
+    // no build:lambda script. Add both, then flip enabled.
     name: 'post-agent',
-    packagePath: '../post-agent',
+    repo: 'https://github.com/postos-space/post-agent.git',
     enabled: false,
     api: { memoryMb: 1024, timeoutSeconds: 30 },
     worker: {
@@ -127,6 +133,34 @@ export const SERVICES: readonly ServiceDefinition[] = [
   },
 ];
 
+/**
+ * Frontends on Cloudflare. CDK cannot manage Cloudflare, so these are not stacks:
+ * `scripts/deploy.sh` clones `main`, runs `npm ci`, then the repo's own
+ * `npm run deploy` (which runs wrangler). Each repo's wrangler config is the
+ * source of truth for its Worker name and domains.
+ */
+export interface FrontendDefinition {
+  readonly name: string;
+  readonly repo: string;
+}
+
+export const FRONTENDS: readonly FrontendDefinition[] = [
+  // Static export served as assets, bound to postos.space and www.
+  { name: 'landing', repo: 'https://github.com/krishna9358/postos.git' },
+  // OpenNext on Workers; see its wrangler.jsonc for when to go static.
+  { name: 'dashboard', repo: 'https://github.com/postos-space/dashboard-frontend.git' },
+];
+
 export function enabledServices(): readonly ServiceDefinition[] {
   return SERVICES.filter((service) => service.enabled);
+}
+
+/** `marketing-agent` -> `MarketingAgent`, giving stack id `Postos-MarketingAgent`. */
+export function stackIdFor(serviceName: string): string {
+  const pascal = serviceName
+    .split(/[^a-zA-Z0-9]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('');
+  return `Postos-${pascal}`;
 }

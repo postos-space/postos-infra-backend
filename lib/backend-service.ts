@@ -142,10 +142,12 @@ export class BackendService extends Construct {
    * path the user never typed.
    */
   private resolveCode(service: ServiceDefinition): lambda.Code {
+    // Built by scripts/deploy.sh from a fresh clone of the repo's main branch.
     const zipPath = path.resolve(
       __dirname,
       '..',
-      service.packagePath,
+      '.build',
+      service.name,
       'dist-lambda/postos-lambda.zip',
     );
 
@@ -155,7 +157,7 @@ export class BackendService extends Construct {
 
     cdk.Annotations.of(this).addError(
       `No deployment package for "${service.name}" at ${zipPath}. ` +
-        `Build it with: (cd ${service.packagePath} && npm run build:lambda) — ` +
+        `Build it with: ./scripts/deploy.sh ${service.name} — ` +
         `or set enabled: false for this service in lib/config.ts.`,
     );
 

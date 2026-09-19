@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import * as cdk from 'aws-cdk-lib';
-import { enabledServices } from '../lib/config';
+import { enabledServices, stackIdFor } from '../lib/config';
 import { ServiceStack } from '../lib/service-stack';
 import { SharedStack } from '../lib/shared-stack';
 
@@ -42,13 +42,3 @@ for (const service of enabledServices()) {
 
 cdk.Tags.of(app).add('project', 'postos');
 cdk.Tags.of(app).add('managed-by', 'postos-infra');
-
-/** `postos-agent` -> `PostosAgent`, giving stack id `Postos-PostosAgent`. */
-function stackIdFor(serviceName: string): string {
-  const pascal = serviceName
-    .split(/[^a-zA-Z0-9]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join('');
-  return `Postos-${pascal}`;
-}
