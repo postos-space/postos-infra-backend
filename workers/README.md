@@ -4,6 +4,23 @@ CDK cannot manage Cloudflare, so Workers are deployed by wrangler and picked up 
 `scripts/deploy.sh`, which runs `wrangler deploy` in every directory here that
 contains a `wrangler.toml`.
 
+## api-proxy
+
+`api.postos.space` in front of the marketing-agent Function URL. A Function URL
+cannot take a custom domain by itself, and API Gateway's free tier expires; this
+costs nothing and puts the API behind the same edge as the sites.
+
+After the first `./scripts/deploy.sh`, copy the `ApiUrl` output into `API_ORIGIN`
+in `api-proxy/wrangler.toml` and deploy the Workers again:
+
+```bash
+./scripts/deploy.sh workers
+curl https://api.postos.space/health
+```
+
+Until that value is set the Worker answers 503. The Function URL keeps working
+directly either way.
+
 ## Adding the existing image Worker
 
 The AI backdrop Worker is already deployed at

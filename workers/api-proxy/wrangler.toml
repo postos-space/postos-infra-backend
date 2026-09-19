@@ -1,0 +1,12 @@
+name = "postos-api-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-09-18"
+
+# Created in the zone on first deploy. The Lambda Function URL stays reachable
+# directly — this is a nicer name for it, not a lock on the door.
+routes = [{ pattern = "api.postos.space", custom_domain = true }]
+
+[vars]
+# Set to the ApiUrl output of `./scripts/deploy.sh` (https://<id>.lambda-url.us-east-1.on.aws).
+# Not a secret: anyone can read a Function URL off a response anyway.
+API_ORIGIN = ""
