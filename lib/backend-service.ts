@@ -144,14 +144,14 @@ export class BackendService extends Construct {
     // Public by design: authentication is the application's JWT guard, and an
     // authenticated Function URL would require callers to sign requests with
     // SigV4. Free, unlike API Gateway, whose free tier is 12-month.
+    //
+    // No `cors` here, deliberately. Lambda adds its own CORS headers *in addition*
+    // to whatever the function returns, and NestJS already sets them — the browser
+    // then sees `Access-Control-Allow-Origin: <origin>, <origin>` and rejects every
+    // response as a CORS failure. One layer has to own CORS, and it is the app:
+    // only the app knows which origins may send credentials.
     this.apiUrl = this.api.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
-      cors: {
-        allowedOrigins: ['*'],
-        allowedMethods: [lambda.HttpMethod.ALL],
-        allowedHeaders: ['authorization', 'content-type'],
-        exposedHeaders: ['x-request-id'],
-      },
     });
 
     this.grantPermissions(service, rateLimitTable);
