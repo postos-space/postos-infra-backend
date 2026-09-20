@@ -111,7 +111,7 @@ export const SERVICES: readonly ServiceDefinition[] = [
       // AI_PROVIDER=anthropic and no key. 'mock' returns placeholder copy so the
       // rest of the pipeline is real. Add AI_API_KEY to SSM, then flip this back.
       AI_PROVIDER: 'mock',
-      AI_MODEL: 'claude-opus-5',
+      AI_MODEL: 'claude-sonnet-5',
     },
   },
 
