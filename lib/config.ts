@@ -106,6 +106,10 @@ export const SERVICES: readonly ServiceDefinition[] = [
     ],
     environment: {
       ...COMMON_ENVIRONMENT,
+      // Set here, not left to the backend's default: the image Worker's hostname is
+      // easy to mistype and a wrong one fails only at render time, as
+      // "cloudflare-worker is currently unavailable".
+      CLOUDFLARE_IMAGE_API_URL: 'https://postos.krishanmohank974.workers.dev/',
       AI_PROVIDER: 'anthropic',
       AI_MODEL: 'claude-sonnet-5',
     },
