@@ -101,16 +101,12 @@ export const SERVICES: readonly ServiceDefinition[] = [
     secretParameters: [
       '/postos/marketing-agent/DATABASE_URL',
       '/postos/marketing-agent/JWT_SECRET',
-      // Not created yet; a missing parameter is warned about, not fatal.
       '/postos/marketing-agent/AI_API_KEY',
       '/postos/marketing-agent/CLOUDFLARE_IMAGE_API_KEY',
     ],
     environment: {
       ...COMMON_ENVIRONMENT,
-      // TEMPORARY: no Anthropic key in SSM yet, and the app refuses to boot with
-      // AI_PROVIDER=anthropic and no key. 'mock' returns placeholder copy so the
-      // rest of the pipeline is real. Add AI_API_KEY to SSM, then flip this back.
-      AI_PROVIDER: 'mock',
+      AI_PROVIDER: 'anthropic',
       AI_MODEL: 'claude-sonnet-5',
     },
   },
